@@ -1,11 +1,27 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
+import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { auth, googleAuthProvider } from '../lib/firebase.ts';
 import type { UserRole } from '../types/scada.ts';
 
+// Temporary development mode toggle: set VITE_ENABLE_FIREBASE_AUTH=true to restore login screen
+export const AUTH_ENABLED = import.meta.env.VITE_ENABLE_FIREBASE_AUTH === 'true';
+
+export interface SessionUser {
+  uid: string;
+  email: string | null;
+  displayName: string | null;
+}
+
+const DEV_SESSION_USER: SessionUser = {
+  uid: 'dev-operator',
+  email: 'dev-operator@egat.local',
+  displayName: 'EGAT Development Engineer',
+};
+
 interface AuthContextValue {
-  user: User | null;
+  user: SessionUser | null;
   role: UserRole;
+  authEnabled: boolean;
   loading: boolean;
   authError: string | null;
   signInWithGoogle: () => Promise<void>;
@@ -18,20 +34,21 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [role, setRole] = useState<UserRole>('viewer');
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<SessionUser | null>(AUTH_ENABLED ? null : DEV_SESSION_USER);
+  const [role, setRole] = useState<UserRole>(AUTH_ENABLED ? 'viewer' : 'admin');
+  const [loading, setLoading] = useState(AUTH_ENABLED);
   const [authError, setAuthError] = useState<string | null>(null);
 
   const getToken = useCallback(async () => {
+    if (!AUTH_ENABLED) return 'dev-mode';
     if (!auth.currentUser) return null;
     return await auth.currentUser.getIdToken();
   }, []);
 
   const authFetch = useCallback(async (input: string, init?: RequestInit) => {
-    const token = auth.currentUser ? await auth.currentUser.getIdToken() : null;
     const headers = new Headers(init?.headers);
-    if (token) {
+    if (AUTH_ENABLED && auth.currentUser) {
+      const token = await auth.currentUser.getIdToken();
       headers.set('Authorization', `Bearer ${token}`);
     }
     if (init?.body && !headers.has('Content-Type')) {
@@ -41,7 +58,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshRole = useCallback(async () => {
-    if (!auth.currentUser) {
+    if (AUTH_ENABLED && !auth.currentUser) {
       setRole('viewer');
       return;
     }
@@ -52,16 +69,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (data.role) setRole(data.role);
       }
     } catch {
-      // Keep default viewer on transient failure
+      // Keep current role on transient failure
     }
   }, [authFetch]);
 
   useEffect(() => {
+    if (!AUTH_ENABLED) {
+      setUser(DEV_SESSION_USER);
+      refreshRole();
+      setLoading(false);
+      return;
+    }
+
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      setUser(firebaseUser);
       if (firebaseUser) {
+        setUser({
+          uid: firebaseUser.uid,
+          email: firebaseUser.email,
+          displayName: firebaseUser.displayName,
+        });
         await refreshRole();
       } else {
+        setUser(null);
         setRole('viewer');
       }
       setLoading(false);
@@ -70,6 +99,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [refreshRole]);
 
   const signInWithGoogle = useCallback(async () => {
+    if (!AUTH_ENABLED) return;
     setAuthError(null);
     try {
       await signInWithPopup(auth, googleAuthProvider);
@@ -80,6 +110,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    if (!AUTH_ENABLED) return;
     await signOut(auth);
   }, []);
 
@@ -88,6 +119,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       value={{
         user,
         role,
+        authEnabled: AUTH_ENABLED,
         loading,
         authError,
         signInWithGoogle,

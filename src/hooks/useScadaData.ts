@@ -127,7 +127,11 @@ export function useScadaData() {
       wsRef.current = ws;
 
       ws.onopen = () => {
-        ws.send(JSON.stringify({ type: 'auth', token }));
+        if (token === 'dev-mode') {
+          ws.send(JSON.stringify({ type: 'auth', mode: 'dev' }));
+        } else {
+          ws.send(JSON.stringify({ type: 'auth', token }));
+        }
       };
 
       ws.onmessage = (event) => {

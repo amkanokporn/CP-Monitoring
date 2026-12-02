@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Shield, RefreshCw } from 'lucide-react';
+import { Shield, RefreshCw, Server, Lock } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.tsx';
-import type { AppUserRecord, UserRole } from '../types/scada.ts';
+import type { AppUserRecord, MqttStatus, UserRole } from '../types/scada.ts';
 
 const ROLE_DESCRIPTIONS: Record<UserRole, string> = {
   admin: 'Full system control: users, roles, dashboards, devices, rules, and remote commands',
@@ -10,8 +10,8 @@ const ROLE_DESCRIPTIONS: Record<UserRole, string> = {
   viewer: 'Read-only monitoring across dashboards, telemetry charts, alarms, and device inventory',
 };
 
-export function UsersView() {
-  const { authFetch, role: currentRole, user: currentUser, refreshRole } = useAuth();
+export function UsersView({ mqttStatus }: { mqttStatus?: MqttStatus }) {
+  const { authFetch, authEnabled, role: currentRole, user: currentUser, refreshRole } = useAuth();
   const [users, setUsers] = useState<AppUserRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -60,6 +60,40 @@ export function UsersView() {
 
   return (
     <div className="space-y-6">
+      {/* System & Authentication Mode Card */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="bg-[#111827] border border-slate-800 rounded-lg p-5 space-y-2">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-slate-100">Access & Authentication Mode</h3>
+            <Lock className="w-4 h-4 text-amber-400" />
+          </div>
+          <p className="text-xs text-slate-300 leading-relaxed">
+            Status:{' '}
+            <strong className="font-mono text-amber-300">
+              {authEnabled ? 'Firebase Google Sign-In Enforced' : 'Development Bypass Active'}
+            </strong>
+          </p>
+          <p className="text-xs text-slate-400 leading-relaxed">
+            Firebase config and RBAC middleware remain intact. Set{' '}
+            <code className="font-mono text-slate-200">ENABLE_FIREBASE_AUTH=true</code> and{' '}
+            <code className="font-mono text-slate-200">VITE_ENABLE_FIREBASE_AUTH=true</code> to restore mandatory Google Sign-In.
+          </p>
+        </div>
+
+        <div className="bg-[#111827] border border-slate-800 rounded-lg p-5 space-y-2">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-slate-100">Mosquitto MQTT & Ingestion</h3>
+            <Server className="w-4 h-4 text-cyan-400" />
+          </div>
+          <p className="text-xs text-slate-300 font-mono">
+            Topic Prefix: {mqttStatus?.topicPrefix || 'egat/cp/rectifiers'}
+          </p>
+          <p className="text-xs text-slate-400 leading-relaxed">
+            Device API Token verification (<code className="font-mono text-slate-200">/api/ingest/telemetry</code>) and Mosquitto auth/ACL hooks remain strictly enforced in all modes.
+          </p>
+        </div>
+      </div>
+
       {/* Role Permissions Matrix */}
       <div className="bg-[#111827] border border-slate-800 rounded-lg p-5 space-y-4">
         <div className="flex items-center justify-between">
@@ -68,7 +102,7 @@ export function UsersView() {
               Role-Based Access Control (RBAC)
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Your active session role: <strong className="text-cyan-400 uppercase font-mono">{currentRole}</strong>
+              Active session role: <strong className="text-cyan-400 uppercase font-mono">{currentRole}</strong>
             </p>
           </div>
           <Shield className="w-5 h-5 text-cyan-400" />
@@ -97,7 +131,7 @@ export function UsersView() {
             <div>
               <h3 className="text-sm font-semibold text-slate-100">Registered Platform Users</h3>
               <p className="text-xs text-slate-400">
-                Assign roles stored in PostgreSQL and enforced on every API route
+                Assign roles stored in PostgreSQL and enforced on API routes
               </p>
             </div>
             <button
@@ -137,7 +171,7 @@ export function UsersView() {
                     <td className="py-3.5 px-4 font-mono text-slate-200">
                       {u.email}
                       {u.uid === currentUser?.uid && (
-                        <span className="ml-2 text-cyan-400">(you)</span>
+                        <span className="ml-2 text-cyan-400">(active)</span>
                       )}
                     </td>
                     <td className="py-3.5 px-4 text-slate-300">{u.displayName || '—'}</td>

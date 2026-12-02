@@ -3,8 +3,11 @@ import { DecodedIdToken } from 'firebase-admin/auth';
 import { adminAuth } from '../lib/firebase-admin.ts';
 import { getOrCreateUser, UserRole } from '../db/users.ts';
 
+// Temporary development mode toggle: set ENABLE_FIREBASE_AUTH=true to restore mandatory Google Sign-In
+export const IS_AUTH_ENABLED = process.env.ENABLE_FIREBASE_AUTH === 'true';
+
 export interface AuthRequest extends Request {
-  user?: DecodedIdToken;
+  user?: Partial<DecodedIdToken> & { uid: string; email?: string; name?: string };
   userRole?: UserRole;
 }
 
@@ -14,6 +17,24 @@ export const requireAuth = async (
   next: NextFunction
 ) => {
   const authHeader = req.headers.authorization;
+
+  if (!IS_AUTH_ENABLED && (!authHeader || !authHeader.startsWith('Bearer '))) {
+    try {
+      const devUid = 'dev-operator';
+      const devEmail = 'dev-operator@egat.local';
+      const devName = 'EGAT Development Engineer';
+      const dbUser = await getOrCreateUser(devUid, devEmail, devName);
+      req.user = { uid: devUid, email: devEmail, name: devName };
+      req.userRole = (dbUser?.role as UserRole) || 'admin';
+      return next();
+    } catch (error) {
+      console.error('Development auth fallback error:', error);
+      req.user = { uid: 'dev-operator', email: 'dev-operator@egat.local', name: 'EGAT Development Engineer' };
+      req.userRole = 'admin';
+      return next();
+    }
+  }
+
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return res.status(401).json({ error: 'Unauthorized: Missing token' });
   }

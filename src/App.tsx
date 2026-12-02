@@ -3,12 +3,13 @@ import {
   Activity,
   Bell,
   Cpu,
+  Gauge,
+  History,
   LayoutGrid,
-  LineChart,
   LogOut,
   Menu,
   Radio,
-  Users,
+  Settings,
   X,
 } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext.tsx';
@@ -16,15 +17,23 @@ import { useScadaData } from './hooks/useScadaData.ts';
 import { LoginView } from './components/LoginView.tsx';
 import { DashboardBuilderView } from './components/DashboardBuilderView.tsx';
 import { LiveMonitorView } from './components/LiveMonitorView.tsx';
+import { TelemetryView } from './components/TelemetryView.tsx';
 import { HistoricalChartsView } from './components/HistoricalChartsView.tsx';
 import { AlarmsView } from './components/AlarmsView.tsx';
 import { DevicesView } from './components/DevicesView.tsx';
 import { UsersView } from './components/UsersView.tsx';
 
-type NavTab = 'dashboards' | 'monitor' | 'history' | 'alarms' | 'devices' | 'users';
+type NavTab =
+  | 'dashboards'
+  | 'overview'
+  | 'devices'
+  | 'telemetry'
+  | 'history'
+  | 'alarms'
+  | 'settings';
 
 function ScadaShell() {
-  const { user, role, loading: authLoading, logout } = useAuth();
+  const { user, role, authEnabled, loading: authLoading, logout } = useAuth();
   const {
     devices,
     profiles,
@@ -41,6 +50,7 @@ function ScadaShell() {
     refresh,
   } = useScadaData();
 
+  // Default landing page is Dashboards
   const [activeTab, setActiveTab] = useState<NavTab>('dashboards');
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -51,7 +61,7 @@ function ScadaShell() {
     }
   }, [devices, selectedDeviceId]);
 
-  if (authLoading) {
+  if (authEnabled && authLoading) {
     return (
       <div className="min-h-screen bg-[#0B0F17] flex items-center justify-center text-sm font-mono text-slate-400">
         Initializing EGAT CP SCADA session...
@@ -59,7 +69,7 @@ function ScadaShell() {
     );
   }
 
-  if (!user) {
+  if (authEnabled && !user) {
     return <LoginView />;
   }
 
@@ -70,17 +80,18 @@ function ScadaShell() {
   const onlineCount = devices.filter((d) => d.status === 'online').length;
 
   const navItems: Array<{ id: NavTab; label: string; icon: React.ReactNode; count?: number }> = [
+    { id: 'overview', label: 'Overview', icon: <Activity className="w-4 h-4" /> },
     { id: 'dashboards', label: 'Dashboards', icon: <LayoutGrid className="w-4 h-4" /> },
-    { id: 'monitor', label: 'Live Station', icon: <Activity className="w-4 h-4" /> },
-    { id: 'history', label: 'Telemetry', icon: <LineChart className="w-4 h-4" /> },
+    { id: 'devices', label: 'Devices', icon: <Cpu className="w-4 h-4" /> },
+    { id: 'telemetry', label: 'Telemetry', icon: <Gauge className="w-4 h-4" /> },
+    { id: 'history', label: 'Historical Data', icon: <History className="w-4 h-4" /> },
     {
       id: 'alarms',
-      label: 'Alarms & Rules',
+      label: 'Alarms',
       icon: <Bell className="w-4 h-4" />,
       count: activeAlarmsCount,
     },
-    { id: 'devices', label: 'Devices', icon: <Cpu className="w-4 h-4" /> },
-    { id: 'users', label: 'Users & Roles', icon: <Users className="w-4 h-4" /> },
+    { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" /> },
   ];
 
   const handleSelectStation = (id: string) => {
@@ -154,7 +165,7 @@ function ScadaShell() {
                 type="button"
                 onClick={() => {
                   handleSelectStation(dev.deviceId);
-                  if (activeTab === 'dashboards') setActiveTab('monitor');
+                  if (activeTab === 'dashboards') setActiveTab('overview');
                 }}
                 className={`w-full text-left p-2.5 rounded-md border transition-colors cursor-pointer ${
                   selected
@@ -227,7 +238,7 @@ function ScadaShell() {
             </button>
             <div className="text-sm font-semibold text-slate-100 truncate">
               {navItems.find((n) => n.id === activeTab)?.label}
-              {activeDevice && activeTab === 'monitor' && (
+              {activeDevice && activeTab === 'overview' && (
                 <span className="text-slate-400 font-normal">
                   {' '}
                   / <span className="font-mono text-slate-200">{activeDevice.deviceId}</span>
@@ -248,18 +259,25 @@ function ScadaShell() {
               </span>
             </div>
 
-            <span className="hidden md:inline text-slate-400 truncate max-w-56">
-              {user.email} · <span className="font-mono uppercase text-cyan-400">{role}</span>
-            </span>
-
-            <button
-              type="button"
-              onClick={logout}
-              className="px-3 py-1.5 rounded-md border border-slate-700 hover:bg-slate-800 text-slate-200 flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Sign Out</span>
-            </button>
+            {!authEnabled ? (
+              <span className="hidden md:inline font-mono text-amber-300">
+                Dev Mode · <span className="uppercase text-cyan-400">{role}</span>
+              </span>
+            ) : (
+              <>
+                <span className="hidden md:inline text-slate-400 truncate max-w-56">
+                  {user?.email} · <span className="font-mono uppercase text-cyan-400">{role}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={logout}
+                  className="px-3 py-1.5 rounded-md border border-slate-700 hover:bg-slate-800 text-slate-200 flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Sign Out</span>
+                </button>
+              </>
+            )}
           </div>
         </header>
 
@@ -295,7 +313,7 @@ function ScadaShell() {
               liveBuffer={liveBuffer}
               onRefresh={refresh}
             />
-          ) : activeTab === 'monitor' ? (
+          ) : activeTab === 'overview' ? (
             activeDevice ? (
               <LiveMonitorView
                 device={activeDevice}
@@ -315,6 +333,28 @@ function ScadaShell() {
                 </button>
               </div>
             )
+          ) : activeTab === 'devices' ? (
+            <DevicesView
+              devices={devices}
+              profiles={profiles}
+              groups={groups}
+              mqttStatus={mqttStatus}
+              onRefresh={refresh}
+              onSelectAndMonitor={(id) => {
+                setSelectedDeviceId(id);
+                setActiveTab('overview');
+              }}
+            />
+          ) : activeTab === 'telemetry' ? (
+            <TelemetryView
+              devices={devices}
+              telemetryKeys={telemetryKeys}
+              onRefreshCatalog={refresh}
+              onSelectStation={(id) => {
+                setSelectedDeviceId(id);
+                setActiveTab('overview');
+              }}
+            />
           ) : activeTab === 'history' ? (
             <HistoricalChartsView
               devices={devices}
@@ -332,20 +372,8 @@ function ScadaShell() {
               selectedDeviceId={activeDevice?.deviceId || ''}
               onRefresh={refresh}
             />
-          ) : activeTab === 'devices' ? (
-            <DevicesView
-              devices={devices}
-              profiles={profiles}
-              groups={groups}
-              mqttStatus={mqttStatus}
-              onRefresh={refresh}
-              onSelectAndMonitor={(id) => {
-                setSelectedDeviceId(id);
-                setActiveTab('monitor');
-              }}
-            />
           ) : (
-            <UsersView />
+            <UsersView mqttStatus={mqttStatus} />
           )}
         </main>
       </div>

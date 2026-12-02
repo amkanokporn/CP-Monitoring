@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createServer as createViteServer } from 'vite';
-import { AuthRequest, requireAuth, requireRole } from './src/middleware/auth.ts';
+import { AuthRequest, IS_AUTH_ENABLED, requireAuth, requireRole } from './src/middleware/auth.ts';
 import { adminAuth } from './src/lib/firebase-admin.ts';
 import { timingSafeStringEqual } from './src/lib/security.ts';
 import { listUsers, updateUserRole, UserRole, VALID_ROLES } from './src/db/users.ts';
@@ -72,6 +72,7 @@ async function startServer() {
       email: req.user?.email,
       name: req.user?.name || req.user?.email,
       role: req.userRole ?? 'viewer',
+      authEnabled: IS_AUTH_ENABLED,
     });
   });
 
@@ -821,9 +822,22 @@ async function startServer() {
 
     ws.on('message', async (raw) => {
       try {
-        const msg = JSON.parse(raw.toString('utf8')) as { type?: string; token?: string };
-        if (msg.type === 'auth' && typeof msg.token === 'string') {
-          await adminAuth.verifyIdToken(msg.token);
+        const msg = JSON.parse(raw.toString('utf8')) as {
+          type?: string;
+          token?: string;
+          mode?: string;
+        };
+        if (msg.type === 'auth') {
+          if (IS_AUTH_ENABLED) {
+            if (typeof msg.token !== 'string') {
+              ws.close(4003, 'Missing authentication token');
+              return;
+            }
+            await adminAuth.verifyIdToken(msg.token);
+          } else if (typeof msg.token === 'string' && msg.token !== 'dev-mode') {
+            await adminAuth.verifyIdToken(msg.token);
+          }
+
           authenticated = true;
           clearTimeout(authTimeout);
 
