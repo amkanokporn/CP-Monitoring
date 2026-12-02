@@ -1,0 +1,6 @@
+{
+  "name": "EGAT CP Rectifier Monitoring System",
+  "description": "Industrial SCADA IoT monitoring system for Cathodic Protection (CP) Transformer Rectifiers with real-time WebSocket telemetry, Mosquitto MQTT integration, PostgreSQL historical storage, and alarm management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
